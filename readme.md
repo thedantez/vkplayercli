@@ -1,55 +1,96 @@
 # vkplayercli
-minimalist TUI/CLI player for listening music from vk.com in terminal
-# how it work
-* network.cpp/.hpp: communicates with VK API by `libcurl` (hide as Kate Mobile)
-* parser.cpp/.hpp: parses raw JSON response using `nlohmann/json`
-* audio_engine.cpp/.hpp: audio playback using `libmpv` (runs without video via `vo=null`)
-* ui.cpp/.hpp: interactive vim-like navigation using `termios`, `fcntl`
----
-# controls (vim-like keybindings)
-| key | action |
-| :---: | :---: |
-| `j/k` | moving cursor to up/down in list |
-| `enter` | start listening music |
-| `space` | play/pause |
-| `p` | view playlists |
-| `\` | shuffle tracklist |
-| `a` | load all tracks |
-| `s` | save & export tracks |
-| `q` | stop playing & quit |
----
-# dependencies
-* c++ compiler with c++20 support (`g++` or `clang++`)
-* build system: `make` or `cmake`
-* libs:
-* * `libcurl`
-* * `mpv` (`libmpv`)
-* * `nlohmann-json`
----
-# installing dependenses
+
+Minimalist terminal TUI/CLI player for listening to music from VK (`vk.com` / `vk.ru`).
+
+## How it works
+
+```text
++-------------------------------------------------------------------+
+|                            vk_player                              |
++-------------------------------------------------------------------+
+  |
+  +---> auth.cpp/.hpp
+  |       1. Reads token from ~/.config/vkplayercli/config.toml
+  |          (falls back to ~/.config/cmu/config.toml if missing)
+  |       2. If missing/expired (error 5) or --auth is passed:
+  |          opens oauth.vk.ru (app_id=6287487, scope=audio,offline)
+  |          and saves the token locally with chmod 0600
+  |
+  +---> network.cpp/.hpp (libcurl)
+  |       Calls https://api.vk.ru/method/*
+  |         - audio.get / audio.getPlaylists / users.get
+  |         - audio.getStreamMixAudios (VK Mix fallback & mode)
+  |
+  +---> parser.cpp/.hpp (nlohmann/json)
+  |       Parses response.items (library/playlists)
+  |       and response[] array (VK Mix stream) into Track/Playlist
+  |
+  +---> ui.cpp/.hpp (termios, poll, fcntl)
+  |       Vim-like terminal UI: library, playlists, and VK Mix
+  |       Auto-loads more tracks when scrolling near the end
+  |
+  +---> audio_engine.cpp/.hpp (libmpv)
+          Streams audio with vo=null + background event loop
+          (auto-advance to next track, pause/resume, error handling)
+```
+
+## Controls (vim-like keybindings)
+
+| Key | Action |
+| :---: | :--- |
+| `j` / `k` | Move cursor down / up in list |
+| `enter` | Play selected track / open playlist |
+| `space` | Play / pause |
+| `\` | Shuffle current tracklist |
+| `m` | Toggle VK Mix (`audio.getStreamMixAudios`) / library |
+| `r` | Load more tracks (in `VK MIX` mode) |
+| `p` | View playlists |
+| `a` | Load all tracks from library |
+| `s` | Save current list to `all_tracks.txt` |
+| `q` | Stop playback & quit |
+
+## Dependencies
+
+* C++ compiler with C++17 support (`g++` or `clang++`)
+* `make`
+* `libcurl`
+* `mpv` (`libmpv`)
+* `nlohmann-json`
+
+### Install dependencies
+
 **Arch-based**
 ```bash
-sudo pacman -S base-devel mpv-libs curl nlohmann # or u can change "sudo pacman" to "yay"
+sudo pacman -S base-devel mpv curl nlohmann-json
 ```
-**Debian-based**
+
+**Debian/Ubuntu-based**
 ```bash
 sudo apt install build-essential libmpv-dev libcurl4-openssl-dev nlohmann-json3-dev
 ```
----
-# configuration
-u should change variables "my_id"/"owner_id" in files:
-* main.cpp    (lines: 37, 40)
-* ui.cpp      (lines: 244, 293)
-* network.cpp (line: 29)
-also u should change path to .toml file (token) in mail.cpp cus that's link to cmu (github.com/thedantez/cmu)
----
-# download & build by `make`:
+
+## Build & Run
+
 ```bash
 git clone https://github.com/thedantez/vkplayercli
-cd vkplayercli/
+cd vkplayercli
 make
+./vk_player
 ```
-# launch (after download & build by `make`)
+
+### Authorization
+
+Run with `--auth` to get or refresh your VK token:
+
 ```bash
-./vkplayercli
+./vk_player --auth
 ```
+
+The player opens the VK OAuth page (`app_id=6287487`, `scope=audio,offline`) in your browser. After logging in, paste the redirect URL from the address bar into the terminal. The token is stored locally in `~/.config/vkplayercli/config.toml` (`chmod 600`) and is never committed to git.
+
+> Note: VK issues tokens for `app_id=6287487` with `expires_in=86400` (24 hours). When a token expires (`error 5`), `vk_player` automatically prompts for re-authorization. If `audio.get` is unavailable, it automatically falls back to `VK MIX`.
+
+## Configuration
+
+* Default `owner_id`: `DEFAULT_OWNER_ID` in `main.cpp`
+* Token path: `~/.config/vkplayercli/config.toml` (fallback: `~/.config/cmu/config.toml`)

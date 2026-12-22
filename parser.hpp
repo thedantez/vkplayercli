@@ -21,6 +21,6 @@ struct Playlist
 	std::string access_key;
 };
 
-std::vector<Track> parse_music_list(const std::string& json_raw);
+std::vector<Track> parse_music_list(const std::string& json_raw, int* raw_count = nullptr);
 std::vector<Playlist> parse_playlist(const std::string& json_raw);
 #endif
